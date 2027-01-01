@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { parseSpanish, runEs } from '../src/voice/es.js';
+
+const show = (t, v) => (parseSpanish(t, { volume: v }) || []).map((s) => [s.action, ...Object.values(s.args).flat()].join(' ')).join(' | ');
+const cases = [
+  ['Sube el volumen', 'set_volume 25'], ['baja un poco el volumen', 'set_volume 17'], ['bájalo', 'set_volume 15'], ['está muy alto', 'set_volume 15'],
+  ['no se oye', 'set_volume 25'], ['volumen veinte', 'set_volume 20'], ['pon el volumen a treinta y cinco', 'set_volume 35'],
+  ['silencio', 'set_mute true'], ['quita el silencio', 'set_mute false'], ['pon el sonido', 'set_mute false'],
+  ['apaga la tele', 'power_off'], ['enciende la televisión', 'power_on'], ['apaga la pantalla', 'screen_off'], ['enciende la pantalla', 'screen_on'],
+  ['apaga la tele en treinta minutos', 'sleep_timer 30'], ['apaga en media hora', 'sleep_timer 30'], ['cancela el temporizador', 'sleep_timer 0'],
+  ['abre YouTube', 'open_app youtube'], ['pon Netflix, por favor', 'open_app netflix'], ['youtube', 'open_app youtube true'], ['cierra youtube', 'close_app youtube'],
+  ['atrás', 'press_button BACK'], ['inicio', 'press_button HOME'], ['ajustes', 'press_button MENU'], ['aceptar', 'press_button ENTER'], ['salir', 'press_button EXIT'],
+  ['guía', 'press_button GUIDE'], ['subtítulos', 'press_button CC'], ['botón rojo', 'press_button RED'], ['marca el cinco', 'press_button 5'],
+  ['abajo tres veces', 'press_sequence DOWN DOWN DOWN 300'], ['derecha', 'press_sequence RIGHT 300'],
+  ['pausa', 'media_control pause'], ['play', 'media_control play'], ['para', 'media_control stop'], ['rebobina', 'media_control rewind'], ['adelanta', 'media_control fastForward'],
+  ['siguiente canal', 'channel_step up'], ['canal anterior', 'channel_step down'], ['pon el canal doce', 'press_sequence 1 2 ENTER 300'],
+  ['pon hdmi dos', 'switch_input HDMI_2'], ['busca rock y pop', 'send_text rock y pop true'], ['escribe hola', 'send_text hola false'],
+  ['abre youtube y sube el volumen', 'open_app youtube | set_volume 25'],
+];
+for (const [say, want] of cases) assert.equal(show(say, 20), want, say);
+assert.equal(show('qué tiempo va a hacer mañana en el pueblo'), '');
+assert.equal((await runEs(parseSpanish('pausa'), new Map())).actions[0].ok, false);
+console.log(`es: ALL PASSED (${cases.length} frases)`);

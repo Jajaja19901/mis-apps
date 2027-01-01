@@ -1,0 +1,30 @@
+name: Construir APK del Mando LG
+on:
+  workflow_dispatch:
+  push:
+    branches: [mando-lg, main]
+    paths: ['mando-lg/**', '.github/workflows/mando-lg-apk.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: mando-lg }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run android:debug
+      - run: cp android/app/build/outputs/apk/debug/*.apk ../mando-lg.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mando-lg-apk
+          name: "Mando LG — APK para instalar"
+          prerelease: true
+          files: mando-lg.apk

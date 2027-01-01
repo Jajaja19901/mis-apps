@@ -1,0 +1,159 @@
+// Órdenes de voz en español. Devuelve la misma lista de pasos que commands.js, o null si no entiende.
+import { z } from 'zod';
+
+const U = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince',
+  'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidos', 'veintitres', 'veinticuatro', 'veinticinco', 'veintiseis',
+  'veintisiete', 'veintiocho', 'veintinueve'];
+const D = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
+
+// minúsculas y sin tildes (la ñ pasa a n)
+const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+function numbers(t) {
+  t = t.replace(/\b(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?: y (un|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve))?\b/g,
+    (_, d, u) => String(D[d] + (u ? (u === 'un' ? 1 : U.indexOf(u)) : 0)));
+  t = t.replace(/\b(?:cien|ciento)\b/g, '100').replace(/\bmedia hora\b/g, '30 minutos').replace(/\b(?:una|un) hora\b/g, '60 minutos');
+  return t.replace(/\b[a-z]+\b/g, (w) => (U.includes(w) ? String(U.indexOf(w)) : w));
+}
+
+export function normalizeEs(text) {
+  let t = plain(text).replace(/[^a-z0-9+&\s,;]/g, ' ');
+  t = numbers(t).trim().replace(/^(oye|oiga|hey) /, '');
+  t = t.replace(/\b(por favor|porfa|gracias|vale|venga|a ver|puedes|podrias|quiero que|quiero|necesito que)\b/g, ' ');
+  t = t.replace(/\b(?:en|de|a) (?:la )?(?:tele|television|tv)\b/g, ' ').replace(/\b(?:la )?(?:tele|television)\b/g, ' ');
+  return t.replace(/\s+/g, ' ').trim();
+}
+
+const step = (action, args, say, extra = {}) => ({ action, args, say, ...extra });
+const DIR = { arriba: 'UP', abajo: 'DOWN', izquierda: 'LEFT', derecha: 'RIGHT' };
+const key = (button, say) => step('press_button', { button }, say);
+const media = (command, say) => step('media_control', { command }, say);
+const vol = (v) => { const n = Math.max(0, Math.min(100, v)); return step('set_volume', { volume: n }, `Volumen ${n}`); };
+
+function volumeDelta(sign, amount, ctx) {
+  if (typeof ctx?.volume === 'number') return vol(ctx.volume + sign * amount);
+  return step('volume_step', { direction: sign > 0 ? 'up' : 'down' }, sign > 0 ? 'Más alto' : 'Más bajo');
+}
+
+const KEYS = [
+  [/^(ok|okey|aceptar|acepta|seleccionar|selecciona|entrar|confirmar|confirma|si|elige (?:este|esto|ese))$/, 'ENTER', 'OK'],
+  [/^(?:ve |ir |vuelve |volver )?(?:al |a la )?(inicio|menu principal|pantalla principal)$|^casa$/, 'HOME', 'Inicio'],
+  [/^(?:ve |ir |vete |echa )?(?:para )?(atras|volver|vuelve|regresa|regresar|retrocede)$/, 'BACK', 'Atrás'],
+  [/^(salir|sal|salte|cerrar|cierra)(?: de (?:aqui|esto))?$/, 'EXIT', 'Salir'],
+  [/^(?:abre |abrir |ve a |pon )?(?:el |los )?(menu|ajustes|configuracion|opciones)$/, 'MENU', 'Ajustes'],
+  [/^(?:pon |dame |ver )?(?:la )?(info|informacion)$/, 'INFO', 'Información'],
+  [/^(?:abre |pon |ver )?(?:la )?(guia|programacion)(?: de canales)?$/, 'GUIDE', 'Guía'],
+  [/^(?:pon |quita |activa |desactiva )?(?:los )?subtitulos$/, 'CC', 'Subtítulos'],
+  [/^(?:pon |abre )?(?:la )?lista(?: de canales)?$/, 'LIST', 'Lista de canales'],
+  [/^(?:abre |pon )?(?:el )?menu rapido$/, 'QMENU', 'Menú rápido'],
+  [/^(?:abre |pon |ver )?(?:los )?favoritos$/, 'FAVORITES', 'Favoritos'],
+  [/^(?:abre |pon )?(?:la )?(busqueda|lupa)$|^buscar$/, 'SEARCH', 'Buscar'],
+  [/^(grabar|graba)$/, 'RECORD', 'Grabar'],
+  [/^(?:canal )?(anterior canal|canal anterior visto|ultimo canal)$/, 'FLASHBACK', 'Último canal'],
+];
+const COLORS = { rojo: 'RED', verde: 'GREEN', amarillo: 'YELLOW', azul: 'BLUE' };
+
+function segment(t, ctx) {
+  let m;
+  if (!t || t.length > 90) return null;
+
+  // volumen y sonido
+  if ((m = t.match(/^(?:pon(?:me)? |sube |baja |ajusta )?(?:el )?volumen (?:al?|en) (\d{1,3})(?: por ciento)?$/)) || (m = t.match(/^(?:pon(?:me)? )?(?:el )?volumen (\d{1,3})$/))) return [vol(+m[1])];
+  if (/^(silencio|silencia(?:lo|la)?|silenciar|quita (?:el )?(?:sonido|volumen|audio)|callate|calla|mute)$/.test(t)) return [step('set_mute', { mute: true }, 'Silenciado')];
+  if (/^(?:pon |activa |devuelve |vuelve a poner )(?:el )?(?:sonido|audio)$|^(quita (?:el )?(?:silencio|mute)|con sonido)$/.test(t)) return [step('set_mute', { mute: false }, 'Sonido activado')];
+  const up = /^(sube|subelo|subele|subir|aumenta|mas alto|mas volumen|no (?:se )?oigo|no se oye)\b|muy bajo|demasiado bajo/.test(t);
+  const down = /^(baja|bajalo|bajale|bajar|reduce|mas bajo|menos volumen)\b|muy alto|demasiado alto|muy fuerte/.test(t);
+  if ((up || down) && (/volumen|sonido|voz|audio|alto|bajo|fuerte|oigo|oye/.test(t) || /^(sube|subelo|subele|baja|bajalo|bajale)( un poco| mucho| \d+)?$/.test(t))) {
+    const n = t.match(/\b(\d{1,2})\b/);
+    return [volumeDelta(up ? 1 : -1, n ? +n[1] : /mucho|bastante/.test(t) ? 15 : /poco|poquito/.test(t) ? 3 : 5, ctx)];
+  }
+
+  // temporizador de apagado
+  if (/^(cancela|quita|anula) (?:el )?(temporizador|apagado)/.test(t)) return [step('sleep_timer', { minutes: 0 }, 'Temporizador cancelado')];
+  if ((m = t.match(/^(?:apaga(?:la|te)?|apagar|temporizador)(?: dentro)?(?: en| de)? (\d{1,3}) minutos?$/)) && +m[1] > 0) return [step('sleep_timer', { minutes: +m[1] }, `Apagaré la tele en ${m[1]} minutos. Deja la app abierta`)];
+
+  // pantalla y encendido
+  if (/^(apaga|quita) (?:la )?pantalla$/.test(t)) return [step('screen_off', {}, 'Pantalla apagada')];
+  if (/^(enciende|pon) (?:la )?pantalla$/.test(t)) return [step('screen_on', {}, 'Pantalla encendida')];
+  if (/^(apaga|apagala|apagate|apagar|apagado|buenas noches)$/.test(t)) return [step('power_off', {}, 'Apagando')];
+  if (/^(enciende|enciendela|enciendete|encender|prende|prendela|despierta)$/.test(t)) return [step('power_on', {}, 'Encendiendo')];
+
+  // cruceta
+  if ((m = t.match(/^(?:ve |mueve |ir |pulsa |baja |sube )?(?:hacia |para |a la )?(arriba|abajo|izquierda|derecha)(?: (\d{1,2}))?(?: vez| veces)?$/))) {
+    const n = Math.min(+m[2] || 1, 15);
+    return [step('press_sequence', { buttons: Array(n).fill(DIR[m[1]]), delay_ms: 300 }, `${m[1]}${n > 1 ? ` ${n}` : ''}`)];
+  }
+
+  // reproducción
+  if (/^(play|reproduce|reproducir|reanuda|reanudar|continua|continuar|dale|quita (?:la )?pausa)$|^(?:dale al |pon )play$/.test(t)) return [media('play', 'Reproduciendo')];
+  if (/^(pausa|pausar|pausalo|pon (?:la )?pausa|pon en pausa)$/.test(t)) return [media('pause', 'Pausa')];
+  if (/^(para|parar|paralo|stop|deten|detener)$/.test(t)) return [media('stop', 'Parado')];
+  if (/^(rebobina|rebobinar|retrocede el video|tira para atras)$/.test(t)) return [media('rewind', 'Rebobinando')];
+  if (/^(avanza|avanzar|adelanta|adelantar|pasa(?: para)? adelante)$/.test(t)) return [media('fastForward', 'Avanzando')];
+
+  // canales
+  if (/^(?:(?:sube|siguiente|proximo) (?:de |el )?canal|canal (?:siguiente|arriba)|cambia de canal)$/.test(t)) return [step('channel_step', { direction: 'up' }, 'Canal siguiente')];
+  if (/^(?:(?:baja|anterior) (?:de |el )?canal|canal (?:anterior|abajo))$/.test(t)) return [step('channel_step', { direction: 'down' }, 'Canal anterior')];
+  if ((m = t.match(/^(?:pon(?:me)? |ve al |cambia al )?(?:el )?canal (\d{1,4})$/))) return [step('press_sequence', { buttons: [...m[1]].concat('ENTER'), delay_ms: 300 }, `Canal ${m[1]}`)];
+
+  // entradas, números y colores
+  if ((m = t.match(/^(?:(?:pon|ve al?|cambia al?|abre) )?(?:(?:el|la) )?(?:hdmi|h d m i|entrada) ?(\d)$/))) return [step('switch_input', { id: `HDMI_${m[1]}` }, `HDMI ${m[1]}`)];
+  if ((m = t.match(/^(?:pulsa |marca )?(?:el )?(?:numero )?(\d)$/))) return [key(m[1], m[1])];
+  if ((m = t.match(/^(?:pulsa |boton )?(?:el )?(?:boton )?(rojo|verde|amarillo|azul)$/))) return [key(COLORS[m[1]], `Botón ${m[1]}`)];
+  for (const [re, k, say] of KEYS) if (re.test(t)) return [key(k, say)];
+
+  // texto
+  if (/^(borra|borrar)$/.test(t)) return [step('delete_text', { count: 1 }, 'Borrado')];
+  if (/^borra(?:r)? todo$/.test(t)) return [step('delete_text', { count: 100 }, 'Borrado todo')];
+  if ((m = t.match(/^(?:escribe|escribir|teclea) (.+)$/))) return [step('send_text', { text: m[1].slice(0, 200), submit: false }, `Escribiendo ${m[1].slice(0, 30)}`)];
+  if ((m = t.match(/^(?:busca|buscame) (.+)$/))) return [step('send_text', { text: m[1].slice(0, 200), submit: true }, `Buscando ${m[1].slice(0, 30)}`)];
+  if ((m = t.match(/^(?:mensaje|muestra el mensaje|pon el mensaje) (.+)$/))) return [step('show_toast', { message: m[1].slice(0, 200) }, 'Mensaje enviado')];
+
+  // cerrar y abrir apps
+  if ((m = t.match(/^(?:cierra|cerrar|quita) (?:la app (?:de )?|la aplicacion (?:de )?)?(.+)$/))) return [step('close_app', { name: m[1] }, `Cerrando ${m[1]}`)];
+  if ((m = t.match(/^(?:abre|abrir|abreme|pon|ponme|lanza|inicia|ve a|vete a|entra en|entra a|cambia a) (?:(?:la|el) (?:app|aplicacion)(?: de)? )?(.+)$/))) {
+    return [step('open_app', { name: m[1] }, `Abriendo ${m[1]}`)];
+  }
+  // solo el nombre de la app: "youtube", "netflix"
+  if (t.split(' ').length <= 3 && t.length >= 2 && !/^\d+$/.test(t)) return [step('open_app', { name: t, exact: true }, `Abriendo ${t}`, { soft: true })];
+  return null;
+}
+
+export function parseSpanish(text, ctx = {}) {
+  const t = normalizeEs(text);
+  if (!t) return null;
+  // "escribe/busca/mensaje ..." se queda con la frase entera, aunque lleve "y"
+  const parts = /^(escribe|escribir|teclea|busca|buscame|mensaje|muestra el mensaje|pon el mensaje) /.test(t)
+    ? [t] : t.split(/\s*(?:,|;|\by luego\b|\by despues\b|\bluego\b|\bdespues\b|\by\b)\s*/).filter(Boolean);
+  const steps = [];
+  for (const p of parts) {
+    const s = segment(p.trim(), ctx);
+    if (!s) return null;
+    steps.push(...s);
+  }
+  return steps.length && steps.length <= 6 ? steps : null;
+}
+
+// Ejecuta los pasos y contesta en español. `extra` son acciones propias de la app (temporizador).
+export async function runEs(steps, byName, extra = {}) {
+  const done = []; const said = [];
+  for (const s of steps) {
+    try {
+      let r;
+      if (extra[s.action]) r = await extra[s.action](s.args);
+      else {
+        const a = byName.get(s.action);
+        if (!a) throw new Error('no conectado');
+        r = await a.run(z.object(a.input).parse(s.args));
+      }
+      done.push({ name: s.action, input: s.args, ok: true });
+      said.push(s.action === 'open_app' && r?.title ? `Abriendo ${r.title}` : s.action === 'close_app' && r?.title ? `Cierro ${r.title}` : s.say);
+    } catch (e) {
+      done.push({ name: s.action, input: s.args, ok: false });
+      said.push(s.soft ? `No he entendido «${s.args.name}»` : /is not installed/.test(e.message) ? `No encuentro «${s.args.name}» en la tele`
+        : /MAC/.test(e.message) ? 'Conéctate una vez con la tele encendida y luego podré encenderla' : 'No he podido hacerlo. Comprueba que la tele está conectada');
+      break;
+    }
+  }
+  return { reply: `${said.join('. ')}.`, actions: done, local: true };
+}

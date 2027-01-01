@@ -1,0 +1,48 @@
+// Voice tab: microphone (system recogniser) or typed commands, run by the offline parser.
+import { $, el, toast } from './dom.js';
+import { backend } from './backend.js';
+import { listen, stopListening, speechSupport, speak, stopSpeaking } from './speech.js';
+
+let listening = false, ready = false;
+
+const screen = () => $('#scr-voice');
+const setState = (st) => { screen().classList.toggle('live', st === 'live'); screen().classList.toggle('busy', st === 'busy'); };
+
+function bubble(cls, text) {
+  $('#voicehint').hidden = true;
+  const d = el('div', { className: `msg ${cls}`, textContent: text });
+  $('#chat').append(d); $('#chat').scrollTop = 1e9; return d;
+}
+
+async function ask(text) {
+  text = text.trim(); if (!text) return;
+  $('#chat').textContent = '';
+  bubble('me', text); $('#mic').classList.add('busy'); setState('busy'); $('#interim').textContent = 'Un momento…';
+  const wait = bubble('ai wait', '…');
+  try {
+    const r = await backend.assistant(text);
+    wait.remove(); bubble('ai', r.reply);
+    if ($('#speak').checked) speak(r.reply);
+  } catch (e) { wait.remove(); bubble('ai err', e.message); }
+  finally { $('#mic').classList.remove('busy'); setState(listening ? 'live' : ''); if (!listening) $('#interim').textContent = ''; }
+}
+
+export function openVoice() {
+  if (ready) return; ready = true;
+  const s = speechSupport();
+  $('#voicehint').textContent = s.ok ? 'Toca y habla' : s.why;
+}
+
+export function initVoice() {
+  $('#say').onsubmit = (e) => { e.preventDefault(); const t = $('#saytext').value; $('#saytext').value = ''; stopSpeaking(); void ask(t); };
+  $('#mic').onclick = async () => {
+    const s = speechSupport();
+    if (!s.ok) return toast(s.why, true);
+    if (listening) { stopListening(); return; }
+    stopSpeaking();
+    listening = true; $('#mic').classList.add('live'); setState('live'); $('#interim').textContent = 'Te escucho…';
+    try { const text = await listen((t) => { $('#interim').textContent = t; }); if (text) void ask(text); }
+    catch (e) { toast(e.message, true); }
+    finally { listening = false; $('#mic').classList.remove('live'); if (!$('#mic').classList.contains('busy')) { setState(''); $('#interim').textContent = ''; } }
+  };
+}
