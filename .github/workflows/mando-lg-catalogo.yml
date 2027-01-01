@@ -1,0 +1,18 @@
+name: Probar catálogo de títulos del Mando LG
+on:
+  workflow_dispatch:
+  push:
+    paths: ['mando-lg/src/voice/titles.js', 'mando-lg/test/catalogo.mjs', '.github/workflows/mando-lg-catalogo.yml']
+permissions:
+  contents: read
+jobs:
+  catalogo:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: mando-lg }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: node test/catalogo.mjs

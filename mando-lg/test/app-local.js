@@ -27,7 +27,7 @@ tv.on('connection', (ws) => ws.on('message', (raw) => {
     case 'ssap://audio/setVolume': volume = m.payload.volume; return reply({ returnValue: true });
     case 'ssap://com.webos.applicationManager/getForegroundAppInfo': return reply({ returnValue: true, appId: 'com.webos.app.home' });
     case 'ssap://com.webos.applicationManager/listLaunchPoints':
-      return reply({ returnValue: true, launchPoints: [['netflix', 'Netflix'], ['tv.stremioorigin.app', 'Stremio Origin'], ['youtube.leanback.v4', 'YouTube']].map(([id, title]) => ({ id, title })) });
+      return reply({ returnValue: true, launchPoints: [['netflix', 'Netflix'], ['tv.stremioorigin.app', 'Stremio Origin'], ['youtube.leanback.v4', 'YouTube'], ['amazon', 'Prime Video']].map(([id, title]) => ({ id, title })) });
     case 'ssap://com.webos.service.networkinput/getPointerInputSocket': return reply({ returnValue: true, socketPath: `ws://127.0.0.1:${pointer.address().port}` });
     case 'ssap://com.webos.service.connectionmanager/getinfo': return reply({ returnValue: true, wifiInfo: { macAddress: 'aa:bb:cc:dd:ee:ff' }, wiredInfo: { macAddress: '11:22:33:44:55:66' } });
     default: return reply({ returnValue: true });
@@ -72,6 +72,30 @@ assert.deepEqual(calls.filter(([u]) => /launch$|setVolume/.test(u)).map(([u, p])
 const miss = await backend.assistant('cuéntame un chiste muy largo');
 assert.match(miss.reply, /No te he entendido/); assert.deepEqual(miss.actions, []);
 assert.match(store.get('tv:misses'), /chiste/, 'unhandled phrases are kept for improvement');
+
+// películas: título -> código -> enlace directo (catálogo simulado)
+const ent = (es, claims, links = 1) => ({ labels: { es: { value: es } }, aliases: {}, sitelinks: Object.fromEntries(Array.from({ length: links }, (_, i) => [i, 1])),
+  claims: Object.fromEntries(Object.entries(claims).map(([p, v]) => [p, [{ rank: 'normal', mainsnak: { datavalue: { value: v } } }]])) });
+const catalog = { Q1: ent('El hoyo', { P1874: '81128579' }, 30), Q2: ent('El hoyo 2', { P1874: '999' }, 9), Q3: ent('Cosa exclusiva', { P14462: 'amzn1.dv.gti.abc-1' }) };
+let fetches = 0, down = false;
+globalThis.fetch = async (u) => {
+  fetches++; if (down) throw new Error('sin red');
+  const q = new URL(u).searchParams;
+  return { ok: true, json: async () => (q.get('list') === 'search' ? { query: { search: /nada/i.test(q.get('srsearch')) ? [] : Object.keys(catalog).map((title) => ({ title })) } } : { entities: catalog }) };
+};
+const launches = () => calls.filter(([u]) => u === 'system.launcher/launch').map(([, p]) => p);
+const say = async (s) => { calls.length = 0; return (await backend.assistant(s)).reply; };
+assert.equal(await say('accede a Netflix y ponme la película el hoyo'), 'Poniendo El hoyo en Netflix.');
+assert.deepEqual(launches(), [{ id: 'netflix', contentId: 'm=https://www.netflix.com/watch/81128579&source_type=4' }]);
+assert.ok(!calls.some(([u]) => /insertText/.test(u)), 'no escribe texto en la tele');
+const before = fetches; await say('accede a Netflix y ponme la película el hoyo'); assert.equal(fetches, before, 'la segunda vez no consulta internet');
+assert.match(await say('ponme la película cosa exclusiva'), /aceptar/);
+assert.deepEqual(launches(), [{ id: 'amazon', contentId: 'amzn1.dv.gti.abc-1' }]);
+assert.ok(!calls.some(([k]) => k === 'pointer'), 'en Prime nunca pulsa solo');
+assert.match(await say('pon nada de nada en netflix'), /No encuentro.*Netflix abierto/);
+assert.deepEqual(launches(), [{ id: 'netflix' }]);
+assert.equal(await say('ponme el hoyo 2'), 'Poniendo El hoyo 2 en Netflix.');
+down = true; assert.match(await say('pon otra cosa en netflix'), /No he podido consultar/); down = false;
 
 // buttons go through the pointer socket
 calls.length = 0;

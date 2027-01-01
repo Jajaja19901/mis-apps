@@ -7,9 +7,9 @@ const U = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'oc
 const D = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
 
 // minúsculas y sin tildes (la ñ pasa a n)
-const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-function numbers(t) {
+export function numbers(t) {
   t = t.replace(/\b(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?: y (un|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve))?\b/g,
     (_, d, u) => String(D[d] + (u ? (u === 'un' ? 1 : U.indexOf(u)) : 0)));
   t = t.replace(/\b(?:cien|ciento)\b/g, '100').replace(/\bmedia hora\b/g, '30 minutos').replace(/\b(?:una|un) hora\b/g, '60 minutos');
@@ -155,9 +155,50 @@ function restore(steps, text) {
   return steps;
 }
 
+// "accede a Netflix y ponme la película X", "pon X en Prime", "ponme la serie X"
+const SERVICE = [[/^ne[tf]? ?fli[xs]$|^netfli[xs]$/, 'netflix'], [/^(?:amazon )?prime(?: video)?$|^amazon(?: video)?$/, 'prime']];
+const APP = '(netfli[xs]|nefli[xs]|net fli[xs]|amazon prime video|amazon prime|amazon video|amazon|prime video|prime|disney plus|disney|hbo max|hbo|movistar plus|movistar|filmin|skyshowtime|atresplayer|rtve play|rtve|mitele|apple tv)';
+const PUT = '(?:pon(?:me|nos|er|erme)?|reproduce(?:me)?|busca(?:me)?|ver|abre(?:me)?|echa(?:me)?|quiero ver)';
+const KIND = '(?:(?:la |el |una |esta )?(pelicula|peli|serie|documental)(?: de| llamada| que se llama)? )?';
+const PLAY = [
+  { re: new RegExp(`^(?:(?:accede|entra|abre|abreme|ve|vete|metete|pon|ponme) )?(?:(?:a|en) )?${APP} (?:y )?(?:me )?${PUT} ${KIND}(.+)$`), app: 1, kind: 2, title: 3 },
+  { re: new RegExp(`^(?:quiero )?(?:me )?${PUT} ${KIND}(.+) (?:en|de) ${APP}$`), app: 3, kind: 1, title: 2 },
+  { re: new RegExp(`^(?:quiero )?(?:me )?${PUT} (?:la |el |una |esta )?(pelicula|peli|serie|documental)(?: de| llamada| que se llama)? (.+)$`), kind: 1, title: 2 },
+];
+
+function playTitle(text, ctx) {
+  // Se trabaja palabra a palabra para devolver el título tal como se dijo ("Ocho apellidos vascos", no "8 apellidos").
+  const words = (String(text).match(/[\p{L}\p{N}]+/gu) || []);
+  const t = words.map(plain).join(' ').replace(/ (?:por favor|porfa|gracias)$/, '').replace(/ en la (?:tele|television)$/, '');
+  for (const { re, app, kind, title } of PLAY) {
+    const m = t.match(re);
+    if (!m) continue;
+    const name = m[title];
+    // "abre Netflix y pon el volumen a 20" o "... y pon YouTube" no son películas
+    const other = segment(normalizeEs(`pon ${name}`), ctx);
+    if (other && other[0].action !== 'open_app') return null;
+    if (new RegExp(`^(?:you ?tube|spotify|${APP})$`).test(name)) return null;
+    const start = app === 3 ? t.slice(0, t.lastIndexOf(name, m[0].length - m[app].length - 1)) : t.slice(0, m[0].length - name.length);
+    const from = start.trim() ? start.trim().split(' ').length : 0;
+    const said = words.slice(from, from + name.split(' ').length).join(' ');
+    const service = app ? SERVICE.find(([r]) => r.test(m[app]))?.[1] || '' : '';
+    const k = m[kind] === 'serie' ? 'serie' : m[kind] ? 'peli' : '';
+    return [step('play_title', { query: said.slice(0, 80), service, app: app ? m[app] : '', kind: k }, `Poniendo ${said}`)];
+  }
+  return null;
+}
+
 export function parseSpanish(text, ctx = {}) {
   const t = normalizeEs(text);
   if (!t) return null;
+  // "pon X en Netflix y sube el volumen": primero la película, luego el resto
+  const tail = String(text).match(/^(.+) y ((?:sube|baja|volumen|silencia|pon (?:el )?volumen)(?: .*)?)$/i);
+  if (tail) {
+    const first = playTitle(tail[1], ctx), rest = first && parseSpanish(tail[2], ctx);
+    if (rest) return [...first, ...rest];
+  }
+  const play = playTitle(text, ctx);
+  if (play) return play;
   for (const re of YT_SEARCH) {
     const m = t.match(re);
     if (m) return restore([ytStep(m[1])], text);
@@ -185,7 +226,12 @@ export function bestParse(texts, ctx = {}) {
   for (const text of texts) {
     const steps = parseSpanish(text, ctx);
     if (!steps) continue;
-    if (!steps.some((s) => s.soft)) return { text, steps };
+    if (!steps.some((s) => s.soft)) {
+      // si el micrófono dudó con el título, se guardan las otras versiones por si la primera no existe
+      const p = steps.find((s) => s.action === 'play_title');
+      if (p) p.args.alts = texts.map((x) => parseSpanish(x, ctx)?.find((s) => s.action === 'play_title')?.args.query).filter((q) => q && q !== p.args.query);
+      return { text, steps };
+    }
     soft ||= { text, steps };
   }
   return soft;
@@ -220,8 +266,13 @@ export async function runEs(steps, byName, extra = {}) {
         r = await a.run(z.object(a.input).parse(s.args));
       }
       done.push({ name: s.action, input: s.args, ok: true });
-      said.push(s.action === 'open_app' && r?.title ? `Abriendo ${r.title}` : s.action === 'close_app' && r?.title ? `Cierro ${r.title}` : s.say);
+      said.push(r?.say ? r.say : s.action === 'open_app' && r?.title ? `Abriendo ${r.title}` : s.action === 'close_app' && r?.title ? `Cierro ${r.title}` : s.say);
     } catch (e) {
+      // "ponme Stranger Things": no es una app, así que se prueba como película o serie
+      if (s.action === 'open_app' && !s.soft && extra.play_title && /is not installed/.test(e.message)) {
+        const r = await extra.play_title({ query: s.args.name, service: '', app: '', kind: '', quiet: true }).catch(() => null);
+        if (r) { done.push({ name: 'play_title', input: s.args, ok: true }); said.push(r.say); continue; }
+      }
       done.push({ name: s.action, input: s.args, ok: false });
       said.push(s.soft ? `No he entendido «${s.args.name}»` : /is not installed/.test(e.message) ? `No encuentro «${s.args.name}» en la tele`
         : /MAC/.test(e.message) ? 'Conéctate una vez con la tele encendida y luego podré encenderla' : 'No he podido hacerlo. Comprueba que la tele está conectada');

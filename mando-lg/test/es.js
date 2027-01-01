@@ -35,6 +35,17 @@ assert.equal(afterWake('teléfono de emergencias'), null);
 const rut = [{ name: 'Modo cine', orders: 'abre netflix y volumen 25' }];
 for (const say of ['modo cine', 'pon el modo cine', 'Activa modo cine']) assert.deepEqual(expandRoutine([say], rut), ['abre netflix y volumen 25'], say);
 assert.deepEqual(expandRoutine(['pausa'], rut), ['pausa']);
+const title = (t) => { const s = parseSpanish(t); return s?.[0].action === 'play_title' ? [s[0].args.query, s[0].args.service, s[0].args.kind].join('|') : show(t, 20); };
+for (const [say, want] of [
+  ['accede a Netflix y ponme la película El hoyo', 'El hoyo|netflix|peli'], ['abre Netflix y pon La casa de papel', 'La casa de papel|netflix|'],
+  ['ponme Ocho apellidos vascos en Netflix', 'Ocho apellidos vascos|netflix|'], ['pon la serie Stranger Things en Netflix', 'Stranger Things|netflix|serie'],
+  ['quiero ver Rápido y furioso en Prime Video', 'Rápido y furioso|prime|'], ['ponme la película Campeones', 'Campeones||peli'],
+  ['entra en Netflix y ponme la peli de Shrek por favor', 'Shrek|netflix|peli'], ['pon Encanto en Disney', 'Encanto||'],
+  ['abre Netflix y pon el volumen a veinte', 'open_app netflix | set_volume 20'], ['abre netflix y pon youtube', 'open_app netflix | open_app youtube'],
+  ['abre Netflix', 'open_app netflix'], ['pon Netflix', 'open_app netflix'], ['abre Netflix y pausa', 'open_app netflix | media_control pause'],
+]) assert.equal(title(say), want, say);
+assert.deepEqual(parseSpanish('pon El hoyo en Netflix y sube el volumen', { volume: 20 }).map((s) => s.action), ['play_title', 'set_volume']);
+assert.deepEqual(bestParse(['pon el ollo en netflix', 'pon el hoyo en netflix']).steps[0].args.alts.length, 1);
 assert.equal(show('qué tiempo va a hacer mañana en el pueblo'), '');
 assert.equal((await runEs(parseSpanish('pausa'), new Map())).actions[0].ok, false);
 console.log(`es: ALL PASSED (${cases.length} frases)`);

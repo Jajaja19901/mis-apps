@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { WebOSTV } from '../src/tv/webos.js';
 import { buildActions } from '../src/tv/actions.js';
 import { bestParse, expandRoutine, runEs } from '../src/voice/es.js';
+import { findTitle, SERVICES } from '../src/voice/titles.js';
 import { bridge } from './native.js';
 
 const KEY = 'tv:settings';
@@ -43,7 +44,73 @@ async function youtubeSearch({ query }) {
   return { ok: true };
 }
 
+// Cada orden nueva cancela la ayuda automática de la película anterior.
+let turn = 0;
+
+const TITLES = 'tv:titulos'; // códigos ya encontrados: la segunda vez es inmediato
+const known = () => { try { return JSON.parse(localStorage.getItem(TITLES)) || {}; } catch { return {}; } };
+async function lookup(query, services, kind) {
+  const key = `${services.join('+')}|${kind}|${query.toLowerCase()}`;
+  const hit = known()[key];
+  if (hit) return hit;
+  const found = await findTitle(query, services, kind);
+  if (found) {
+    try { localStorage.setItem(TITLES, JSON.stringify(Object.fromEntries([...Object.entries(known()), [key, found]].slice(-200)))); } catch { /* sin espacio */ }
+  }
+  return found;
+}
+
+// Netflix arranca solo. Si se queda en "¿Quién está viendo?", se pulsa OK UNA vez, y solo si la tele confirma que no suena nada.
+async function passProfile(appId, mine) {
+  const end = Date.now() + 30000;
+  let asked = false;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (mine !== turn || tv?.status !== 'connected') return;
+    let media;
+    try { media = (await tv.request('ssap://com.webos.media/getForegroundAppInfo')).foregroundAppInfo; } catch { return; }
+    if (!Array.isArray(media)) return;
+    if (media.some((m) => m.appId === appId)) return; // ya hay un vídeo: no tocar nada
+    asked = true;
+  }
+  if (asked && mine === turn && tv?.state.app === appId) await byName.get('press_button')?.run({ button: 'ENTER' });
+}
+
+async function playTitle({ query, service, app, kind, alts = [], quiet }) {
+  const mine = turn;
+  const { apps } = await byName.get('list_apps').run({});
+  // Disney+, HBO...: no se conoce un enlace directo que funcione en LG
+  if (app && !service) {
+    const r = await byName.get('open_app').run({ name: app });
+    return { say: `Abro ${r.title}, pero ahí no puedo ir directo a un título. Solo en Netflix y Prime Video` };
+  }
+  const installed = Object.keys(SERVICES).filter((s) => apps.some((a) => SERVICES[s].appIds.includes(a.id)));
+  const services = service ? installed.filter((s) => s === service) : installed;
+  if (!services.length) {
+    if (quiet) return null;
+    return { say: service ? `No veo ${SERVICES[service].title} instalado en la tele` : 'No veo Netflix ni Prime Video en la tele' };
+  }
+  let hit = null, offline = false;
+  for (const q of [query, ...alts]) {
+    try { hit = await lookup(q, services, kind); } catch { offline = true; break; }
+    if (hit) break;
+  }
+  if (mine !== turn) return { say: 'Cancelado' };
+  if (!hit) {
+    if (quiet) return null;
+    if (service) await byName.get('launch_app').run({ id: apps.find((a) => SERVICES[service].appIds.includes(a.id)).id });
+    const why = offline ? 'No he podido consultar el catálogo' : `No encuentro «${query}»`;
+    return { say: service ? `${why}. Te dejo ${SERVICES[service].title} abierto` : why };
+  }
+  const s = SERVICES[hit.service], appId = apps.find((a) => s.appIds.includes(a.id)).id;
+  await tv.request('ssap://system.launcher/launch', { id: appId, contentId: s.link(hit.id) });
+  if (hit.service === 'netflix') { void passProfile(appId, mine).catch(() => {}); return { say: `Poniendo ${hit.title} en Netflix` }; }
+  // En Prime no se pulsa nada: en los títulos de pago el primer botón puede ser alquilar o comprar.
+  return { say: `Abro ${hit.title} en Prime Video. Di «aceptar» para verla` };
+}
+
 const extras = {
+  play_title: playTitle,
   youtube_search: youtubeSearch,
   sleep_timer: async ({ minutes }) => {
     clearTimeout(sleepTimer);
@@ -119,6 +186,7 @@ export const backend = {
   },
 
   async act(name, args = {}) {
+    if (!/^(list_|get_)/.test(name)) turn++;
     const a = byName.get(name);
     if (!a) throw new Error('unknown action');
     const p = z.object(a.input).safeParse(args);
@@ -127,6 +195,7 @@ export const backend = {
   },
 
   async assistant(input) {
+    turn++;
     let routines = [];
     try { routines = JSON.parse(localStorage.getItem('rutinas')) || []; } catch { /* lista dañada: se ignora */ }
     const texts = expandRoutine([].concat(input).filter(Boolean), routines);
@@ -144,6 +213,7 @@ export const backend = {
   },
 
   pointer(m) {
+    turn++;
     if (!tv || tv.status !== 'connected') return;
     if (m.t === 'move') tv.move('move', clamp(m.dx), clamp(m.dy));
     else if (m.t === 'click') tv.sendPointer({ type: 'click' }).catch(() => {});
