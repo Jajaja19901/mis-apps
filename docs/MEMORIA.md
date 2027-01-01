@@ -3,6 +3,12 @@
 > Cada sesión de Claude añade ARRIBA una entrada corta al terminar un trabajo.
 > Las sesiones nuevas LEEN este archivo antes de empezar (skill `memoria-sesiones`).
 
+## 2027-01-01 — Mando LG: poner una película por voz en Netflix
+- Qué se hizo: «accede a Netflix y ponme X» abre el título directo, sin escribir. El código sale de Wikidata (P1874) + Wikipedia en español (`src/voice/titles.js`); enlace de webOS aprendido de Laksh-star/lgtv-mcp (MIT). Si Netflix se queda en los perfiles, pulsa OK una vez (30 s, solo si no hay vídeo).
+- Decisión: Prime Video descartado (2 de 10 títulos con código y uno equivocado): solo se abre la app.
+- Ojo: Wikidata limita las consultas muy seguidas; `test/catalogo.mjs` va a 15 s por título.
+- Pendiente / siguiente paso: probarlo en la tele LG real.
+
 ## 2027-01-01 — Mando LG: pantalla "Mis apps" (inicio limpio)
 - Qué se hizo: nueva pantalla de inicio en el mando, estilo Apple TV, con SOLO las apps que Jaime elige (lista 'favoritos' ordenada). Modo editar: marcar con estrella y ordenar con flechas; el resto queda fuera. Es ahora la pantalla base al conectar (antes 'home', que pasa a ser "Más"). Lógica de orden en src/misapps-order.js con test. Todo en el móvil, sin root.
 - Por qué: Jaime quería la tele "menos saturada"; en webOS eso necesita root, así que se le dio el menú limpio en el móvil (su mando).

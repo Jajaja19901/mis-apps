@@ -34,10 +34,11 @@ function claim(entity, { prop, valid }) {
 /** Ordena los candidatos: primero el nombre más parecido, luego película/serie si se dijo, luego el más conocido. */
 export function pick(entities, said, services, kind) {
   const found = [];
+  const need = norm(said).includes(' ') ? 0.85 : 1; // una sola palabra: o es exacta o no se pone ("Campeones" no es "Campeones 2")
   for (const e of entities) {
     const names = [...Object.values(e.labels || {}), ...Object.values(e.aliases || {}).flat()].map((x) => x.value);
     const score = Math.max(0, ...names.map((n) => similar(said, n)));
-    if (score < 0.8) continue;
+    if (score < need) continue;
     const service = services.find((s) => claim(e, SERVICES[s]));
     if (!service) continue;
     const isShow = !!(e.claims?.P4983 || e.claims?.P2437 || e.claims?.P1113);
