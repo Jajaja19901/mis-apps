@@ -79,16 +79,16 @@ async function passProfile(appId, mine) {
 async function playTitle({ query, service, app, kind, alts = [], quiet }) {
   const mine = turn;
   const { apps } = await byName.get('list_apps').run({});
-  // Disney+, HBO...: no se conoce un enlace directo que funcione en LG
+  // Prime, Disney+, HBO...: no se conoce un enlace directo que funcione en LG
   if (app && !service) {
     const r = await byName.get('open_app').run({ name: app });
-    return { say: `Abro ${r.title}, pero ahí no puedo ir directo a un título. Solo en Netflix y Prime Video` };
+    return { say: `Abro ${r.title}, pero ahí no puedo ir directo a un título. Solo en Netflix y YouTube` };
   }
   const installed = Object.keys(SERVICES).filter((s) => apps.some((a) => SERVICES[s].appIds.includes(a.id)));
   const services = service ? installed.filter((s) => s === service) : installed;
   if (!services.length) {
     if (quiet) return null;
-    return { say: service ? `No veo ${SERVICES[service].title} instalado en la tele` : 'No veo Netflix ni Prime Video en la tele' };
+    return { say: service ? `No veo ${SERVICES[service].title} instalado en la tele` : 'No veo Netflix en la tele' };
   }
   let hit = null, offline = false;
   for (const q of [query, ...alts]) {
@@ -104,9 +104,8 @@ async function playTitle({ query, service, app, kind, alts = [], quiet }) {
   }
   const s = SERVICES[hit.service], appId = apps.find((a) => s.appIds.includes(a.id)).id;
   await tv.request('ssap://system.launcher/launch', { id: appId, contentId: s.link(hit.id) });
-  if (hit.service === 'netflix') { void passProfile(appId, mine).catch(() => {}); return { say: `Poniendo ${hit.title} en Netflix` }; }
-  // En Prime no se pulsa nada: en los títulos de pago el primer botón puede ser alquilar o comprar.
-  return { say: `Abro ${hit.title} en Prime Video. Di «aceptar» para verla` };
+  void passProfile(appId, mine).catch(() => {});
+  return { say: `Poniendo ${hit.title} en ${s.title}` };
 }
 
 const extras = {

@@ -76,12 +76,12 @@ assert.match(store.get('tv:misses'), /chiste/, 'unhandled phrases are kept for i
 // películas: título -> código -> enlace directo (catálogo simulado)
 const ent = (es, claims, links = 1) => ({ labels: { es: { value: es } }, aliases: {}, sitelinks: Object.fromEntries(Array.from({ length: links }, (_, i) => [i, 1])),
   claims: Object.fromEntries(Object.entries(claims).map(([p, v]) => [p, [{ rank: 'normal', mainsnak: { datavalue: { value: v } } }]])) });
-const catalog = { Q1: ent('El hoyo', { P1874: '81128579' }, 30), Q2: ent('El hoyo 2', { P1874: '999' }, 9), Q3: ent('Cosa exclusiva', { P14462: 'amzn1.dv.gti.abc-1' }) };
+const catalog = { Q1: ent('El hoyo', { P1874: '81128579' }, 30), Q2: ent('El hoyo 2', { P1874: '999' }, 9) };
 let fetches = 0, down = false;
 globalThis.fetch = async (u) => {
   fetches++; if (down) throw new Error('sin red');
   const q = new URL(u).searchParams;
-  return { ok: true, json: async () => (q.get('list') === 'search' ? { query: { search: /nada/i.test(q.get('srsearch')) ? [] : Object.keys(catalog).map((title) => ({ title })) } } : { entities: catalog }) };
+  return { ok: true, json: async () => (q.get('generator') ? {} : (q.get('list') === 'search' ? { query: { search: /nada/i.test(q.get('srsearch')) ? [] : Object.keys(catalog).map((title) => ({ title })) } } : { entities: catalog })) };
 };
 const launches = () => calls.filter(([u]) => u === 'system.launcher/launch').map(([, p]) => p);
 const say = async (s) => { calls.length = 0; return (await backend.assistant(s)).reply; };
@@ -89,9 +89,8 @@ assert.equal(await say('accede a Netflix y ponme la película el hoyo'), 'Ponien
 assert.deepEqual(launches(), [{ id: 'netflix', contentId: 'm=https://www.netflix.com/watch/81128579&source_type=4' }]);
 assert.ok(!calls.some(([u]) => /insertText/.test(u)), 'no escribe texto en la tele');
 const before = fetches; await say('accede a Netflix y ponme la película el hoyo'); assert.equal(fetches, before, 'la segunda vez no consulta internet');
-assert.match(await say('ponme la película cosa exclusiva'), /aceptar/);
-assert.deepEqual(launches(), [{ id: 'amazon', contentId: 'amzn1.dv.gti.abc-1' }]);
-assert.ok(!calls.some(([k]) => k === 'pointer'), 'en Prime nunca pulsa solo');
+assert.match(await say('pon fallout en prime video'), /Abro Prime Video, pero ahí no puedo/);
+assert.deepEqual(launches(), [{ id: 'amazon' }]);
 assert.match(await say('pon nada de nada en netflix'), /No encuentro.*Netflix abierto/);
 assert.deepEqual(launches(), [{ id: 'netflix' }]);
 assert.equal(await say('ponme el hoyo 2'), 'Poniendo El hoyo 2 en Netflix.');

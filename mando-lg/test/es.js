@@ -39,7 +39,7 @@ const title = (t) => { const s = parseSpanish(t); return s?.[0].action === 'play
 for (const [say, want] of [
   ['accede a Netflix y ponme la película El hoyo', 'El hoyo|netflix|peli'], ['abre Netflix y pon La casa de papel', 'La casa de papel|netflix|'],
   ['ponme Ocho apellidos vascos en Netflix', 'Ocho apellidos vascos|netflix|'], ['pon la serie Stranger Things en Netflix', 'Stranger Things|netflix|serie'],
-  ['quiero ver Rápido y furioso en Prime Video', 'Rápido y furioso|prime|'], ['ponme la película Campeones', 'Campeones||peli'],
+  ['quiero ver Rápido y furioso en Prime Video', 'Rápido y furioso||'], ['ponme la película Campeones', 'Campeones||peli'],
   ['entra en Netflix y ponme la peli de Shrek por favor', 'Shrek|netflix|peli'], ['pon Encanto en Disney', 'Encanto||'],
   ['abre Netflix y pon el volumen a veinte', 'open_app netflix | set_volume 20'], ['abre netflix y pon youtube', 'open_app netflix | open_app youtube'],
   ['abre Netflix', 'open_app netflix'], ['pon Netflix', 'open_app netflix'], ['abre Netflix y pausa', 'open_app netflix | media_control pause'],

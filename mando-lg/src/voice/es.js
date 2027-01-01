@@ -156,7 +156,7 @@ function restore(steps, text) {
 }
 
 // "accede a Netflix y ponme la película X", "pon X en Prime", "ponme la serie X"
-const SERVICE = [[/^ne[tf]? ?fli[xs]$|^netfli[xs]$/, 'netflix'], [/^(?:amazon )?prime(?: video)?$|^amazon(?: video)?$/, 'prime']];
+const SERVICE = [[/^ne[tf]? ?fli[xs]$|^netfli[xs]$/, 'netflix']];
 const APP = '(netfli[xs]|nefli[xs]|net fli[xs]|amazon prime video|amazon prime|amazon video|amazon|prime video|prime|disney plus|disney|hbo max|hbo|movistar plus|movistar|filmin|skyshowtime|atresplayer|rtve play|rtve|mitele|apple tv)';
 const PUT = '(?:pon(?:me|nos|er|erme)?|reproduce(?:me)?|busca(?:me)?|ver|abre(?:me)?|echa(?:me)?|quiero ver)';
 const KIND = '(?:(?:la |el |una |esta )?(pelicula|peli|serie|documental)(?: de| llamada| que se llama)? )?';
