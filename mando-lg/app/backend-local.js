@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { WebOSTV } from '../src/tv/webos.js';
 import { buildActions } from '../src/tv/actions.js';
-import { parseSpanish, runEs } from '../src/voice/es.js';
+import { bestParse, runEs } from '../src/voice/es.js';
 import { bridge } from './native.js';
 
 const KEY = 'tv:settings';
@@ -126,9 +126,16 @@ export const backend = {
     return a.run(p.data);
   },
 
-  async assistant(text) {
-    const steps = parseSpanish(text, { volume: tv?.state.volume, app: tv?.state.app });
-    if (!steps) { miss(text, 'not-understood'); return { reply: 'No te he entendido.', actions: [], local: true }; }
+  async assistant(input) {
+    const texts = [].concat(input).filter(Boolean);
+    // recién abierta la app la tele puede tardar un momento en conectar: se espera en vez de fallar
+    for (let i = 0; i < 25 && tv && tv.status !== 'connected'; i++) await new Promise((r) => setTimeout(r, 200));
+    const hit = bestParse(texts, { volume: tv?.state.volume, app: tv?.state.app });
+    if (!hit) { miss(texts[0], 'not-understood'); return { reply: `No te he entendido: «${texts[0]}».`, actions: [], local: true }; }
+    const { text, steps } = hit;
+    if (tv?.status !== 'connected' && !steps.every((x) => x.action === 'power_on' || x.action === 'sleep_timer')) {
+      return { reply: 'No llego a la tele. Comprueba que está encendida y en el mismo wifi.', actions: [], local: true };
+    }
     const out = await runEs(steps, byName, extras);
     if (out.actions.some((a) => !a.ok)) miss(text, 'failed');
     return out;

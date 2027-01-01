@@ -2,11 +2,11 @@
 import { $, $$, toast } from './dom.js';
 import { backend } from './backend.js';
 import { act, appName, store } from './store.js';
-import { initNav, onEnter, boot, current } from './nav.js';
+import { initNav, onEnter, boot, go, current } from './nav.js';
 import { initRemote } from './remote.js';
 import { initTouchpad } from './touchpad.js';
 import { initApps, loadApps, renderApps, markOpenApp, appIcon, appsNeedLoading } from './apps.js';
-import { initVoice, openVoice } from './voice.js';
+import { initVoice, openVoice, talk, autoListen } from './voice.js';
 import { initVolume, renderVolume } from './volume.js';
 import { initSettings, loadInfo, loadInputRow, markInputs, refreshDevices } from './settings.js';
 
@@ -99,6 +99,7 @@ onEnter('voice', openVoice);
 backend.onState((s) => { const was = store.state.status; store.state = s; render(); if (s.status === 'connected' && was !== 'connected') void refreshInfo(); });
 await backend.init();
 // Like lg-remote: every launch starts by searching for TVs; pick one to open its remote.
-boot(backend.canScan || backend.needsSetup ? 'devices' : 'home');
+if (autoListen() && !backend.needsSetup) { boot('home'); go('voice'); void talk(); } // abrir la app = hablar
+else boot(backend.canScan || backend.needsSetup ? 'devices' : 'home');
 void refreshInfo();
 render();

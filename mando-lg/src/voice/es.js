@@ -16,12 +16,26 @@ function numbers(t) {
   return t.replace(/\b[a-z]+\b/g, (w) => (U.includes(w) ? String(U.indexOf(w)) : w));
 }
 
+// "súbeme", "me pones", "quiero ver" ... -> la orden sencilla
+const NATURAL = [
+  [/^(?:me|nos) (?=\w)/, ''],
+  [/^(?:sube|subir|subes)(?:me|le)?\b/, 'sube'], [/^(?:baja|bajar|bajas)(?:me|le)?\b/, 'baja'],
+  [/^(?:pones|ponle|poner|pon me)\b/, 'pon'], [/^(?:abres|abrirme|abrir)\b/, 'abre'], [/^(?:buscas|buscar)\b/, 'busca'],
+  [/^(?:quitas|quitale|quitar)\b/, 'quita'], [/^(?:apagas|apagar)\b/, 'apaga'], [/^(?:enciendes|encender)\b/, 'enciende'],
+  [/^(?:(?:me )?gustaria )?ver (?=\w)/, 'abre '], [/^pausa(?:me|la|lo)\b/, 'pausa'],
+  [/^quita (?:la )?voz$/, 'silencio'],
+  [/^(?:pon |sube )?(?:el )?volumen (?:al maximo|a tope)$/, 'volumen 100'],
+  [/^(?:pon |baja )?(?:el )?volumen (?:al minimo)$/, 'volumen 5'],
+  [/^(?:pon |sube |baja )?(?:el )?volumen a la mitad$/, 'volumen 50'],
+];
+const natural = (t) => NATURAL.reduce((s, [re, to]) => s.replace(re, to), t);
+
 export function normalizeEs(text) {
   let t = plain(text).replace(/[^a-z0-9+&\s,;]/g, ' ');
   t = numbers(t).trim().replace(/^(oye|oiga|hey) /, '');
   t = t.replace(/\b(por favor|porfa|gracias|vale|venga|a ver|puedes|podrias|quiero que|quiero|necesito que)\b/g, ' ');
   t = t.replace(/\b(?:en|de|a) (?:la )?(?:tele|television|tv)\b/g, ' ').replace(/\b(?:la )?(?:tele|television)\b/g, ' ');
-  return t.replace(/\s+/g, ' ').trim();
+  return natural(t.replace(/\s+/g, ' ').trim());
 }
 
 const step = (action, args, say, extra = {}) => ({ action, args, say, ...extra });
@@ -153,7 +167,7 @@ export function parseSpanish(text, ctx = {}) {
     ? [t] : t.split(/\s*(?:,|;|\by luego\b|\by despues\b|\bluego\b|\bdespues\b|\by\b)\s*/).filter(Boolean);
   const steps = [];
   for (const p of parts) {
-    const s = segment(p.trim(), ctx);
+    const s = segment(natural(p.trim()), ctx);
     if (!s) return null;
     steps.push(...s);
   }
@@ -162,6 +176,25 @@ export function parseSpanish(text, ctx = {}) {
     steps.forEach((s, i) => { if (s.action === 'send_text' && s.args.submit) steps[i] = ytStep(s.args.text); });
   }
   return steps.length && steps.length <= 6 ? restore(steps, text) : null;
+}
+
+// El micrófono da varias interpretaciones: se usa la primera que sea una orden.
+// Una orden clara gana a "abrir la app que se llame así".
+export function bestParse(texts, ctx = {}) {
+  let soft = null;
+  for (const text of texts) {
+    const steps = parseSpanish(text, ctx);
+    if (!steps) continue;
+    if (!steps.some((s) => s.soft)) return { text, steps };
+    soft ||= { text, steps };
+  }
+  return soft;
+}
+
+// Manos libres: solo cuenta lo que empieza por "tele". Devuelve la orden sin esa palabra, o null.
+export function afterWake(text) {
+  const m = String(text || '').match(/^\s*(?:(?:oye|ok|vale|hey)[\s,]+)?(?:la\s+)?(?:tele|televisi[oó]n|tv)(?![\p{L}\p{N}])[\s,.:]*(.*)$/iu);
+  return m ? m[1].trim() : null;
 }
 
 // Ejecuta los pasos y contesta en español. `extra` son acciones propias de la app (temporizador).

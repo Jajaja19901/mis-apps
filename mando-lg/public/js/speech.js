@@ -11,24 +11,27 @@ export const speechSupport = () => {
   return { ok: true };
 };
 
-/** Listen once. Resolves with the final text ('' if nothing was heard). onInterim(text) is called while speaking (browsers only). */
+/** Listen once. Resolves with the possible texts, best first ([] if nothing was heard). onInterim(text) is called while speaking (browsers only). */
 export async function listen(onInterim = () => {}) {
   if (native) {
     const perm = await native.requestPermissions().catch(() => ({ speechRecognition: 'denied' }));
     if (perm.speechRecognition !== 'granted') throw new Error('No has dado permiso para el micrófono');
     const r = await native.start({ language: 'es-ES', maxResults: 3, partialResults: false, popup: false });
-    return (r?.matches?.[0] || '').trim();
+    return (r?.matches || []).map((x) => x.trim()).filter(Boolean);
   }
   return new Promise((resolve, reject) => {
-    rec = new SR(); rec.lang = 'es-ES'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
-    let finalText = '';
+    rec = new SR(); rec.lang = 'es-ES'; rec.interimResults = true; rec.maxAlternatives = 3; rec.continuous = false;
+    let finalText = '', others = [];
     rec.onresult = (e) => {
       let interim = '';
-      for (const r of e.results) (r.isFinal ? (finalText += r[0].transcript) : (interim += r[0].transcript));
+      finalText = '';
+      for (const r of e.results) {
+        if (r.isFinal) { finalText += r[0].transcript; others = [...r].slice(1).map((a) => a.transcript.trim()); } else interim += r[0].transcript;
+      }
       onInterim(interim || finalText);
     };
     rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') reject(new Error(`Mic: ${e.error}`)); };
-    rec.onend = () => resolve(finalText.trim());
+    rec.onend = () => resolve([finalText.trim(), ...others].filter(Boolean));
     rec.start();
   });
 }
