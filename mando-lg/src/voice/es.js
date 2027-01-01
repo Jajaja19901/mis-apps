@@ -197,6 +197,16 @@ export function afterWake(text) {
   return m ? m[1].trim() : null;
 }
 
+// Rutinas: si lo dicho es el nombre de una, se cambia por sus órdenes.
+export function expandRoutine(texts, routines = []) {
+  for (const text of texts) {
+    const said = normalizeEs(text).replace(/^(?:pon|activa) (?:el |la )?/, '');
+    const hit = routines.find((r) => normalizeEs(r.name) === said);
+    if (hit) return [hit.orders];
+  }
+  return texts;
+}
+
 // Ejecuta los pasos y contesta en español. `extra` son acciones propias de la app (temporizador).
 export async function runEs(steps, byName, extra = {}) {
   const done = []; const said = [];

@@ -8,6 +8,7 @@ import { initTouchpad } from './touchpad.js';
 import { initApps, loadApps, renderApps, markOpenApp, appIcon, appsNeedLoading } from './apps.js';
 import { initVoice, openVoice, talk, autoListen } from './voice.js';
 import { initVolume, renderVolume } from './volume.js';
+import { initRoutines } from './routines.js';
 import { initSettings, loadInfo, loadInputRow, markInputs, refreshDevices } from './settings.js';
 
 const SUB = {
@@ -89,7 +90,7 @@ async function refreshInfo() {
 window.addEventListener('error', (e) => toast(`Error: ${e.message}`, true));
 window.addEventListener('unhandledrejection', (e) => toast(`Error: ${e.reason?.message || e.reason}`, true));
 
-initNav(); initRemote(); initTouchpad(); initApps(); initVoice(); initVolume(); initSettings();
+initNav(); initRemote(); initTouchpad(); initApps(); initVoice(); initVolume(); initSettings(); initRoutines();
 $('#nowclose').onclick = () => {
   const name = $('#nowname').textContent;
   act('close_app', { id: store.state.app }).then(() => toast(`${name} cerrada`)).catch(() => {});

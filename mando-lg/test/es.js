@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseSpanish, runEs, bestParse, afterWake } from '../src/voice/es.js';
+import { parseSpanish, runEs, bestParse, afterWake, expandRoutine } from '../src/voice/es.js';
 
 const show = (t, v) => (parseSpanish(t, { volume: v }) || []).map((s) => [s.action, ...Object.values(s.args).flat()].join(' ')).join(' | ');
 const cases = [
@@ -32,6 +32,9 @@ assert.equal(afterWake('Tele, sube el volumen'), 'sube el volumen');
 assert.equal(afterWake('televisión pausa'), 'pausa');
 assert.equal(afterWake('sube el volumen'), null);
 assert.equal(afterWake('teléfono de emergencias'), null);
+const rut = [{ name: 'Modo cine', orders: 'abre netflix y volumen 25' }];
+for (const say of ['modo cine', 'pon el modo cine', 'Activa modo cine']) assert.deepEqual(expandRoutine([say], rut), ['abre netflix y volumen 25'], say);
+assert.deepEqual(expandRoutine(['pausa'], rut), ['pausa']);
 assert.equal(show('qué tiempo va a hacer mañana en el pueblo'), '');
 assert.equal((await runEs(parseSpanish('pausa'), new Map())).actions[0].ok, false);
 console.log(`es: ALL PASSED (${cases.length} frases)`);

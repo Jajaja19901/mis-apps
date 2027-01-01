@@ -5,6 +5,7 @@
 
 ## 2027-01-01 — Mando LG con voz en español
 - Qué se hizo: app Android en `mando-lg/` basada en tr33k/smart-lg-remote (MIT): voz en español, pantallas traducidas, temporizador de apagado. APK por GitHub Actions (release `mando-lg-apk`). Rama `mando-lg`.
+- Después: búsqueda en YouTube, manos libres («tele, …»), rutinas, favoritos y llave de firma en la caché de Actions (caduca tras 7 días sin compilar).
 - Pendiente / siguiente paso: probar en la tele LG real y apuntar las frases que fallen.
 - Datos a confirmar: modelo de la tele.
 

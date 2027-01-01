@@ -42,9 +42,20 @@ export function appIcon(a) {
   return img;
 }
 
+// Favoritos: van primero. Se marcan manteniendo pulsada la app.
+const favs = () => { try { return JSON.parse(localStorage.getItem('favoritos')) || []; } catch { return []; } };
+function toggleFav(a) {
+  const list = favs(), on = list.includes(a.id);
+  localStorage.setItem('favoritos', JSON.stringify(on ? list.filter((id) => id !== a.id) : [...list, a.id]));
+  toast(on ? `${a.title} quitada de favoritos` : `${a.title} añadida a favoritos`);
+  renderApps();
+}
+
 function tile(a) {
   const b = el('button', { type: 'button', title: a.title, ariaLabel: a.title }, appIcon(a), el('span', { className: 't', textContent: a.title }));
   b.dataset.app = a.id;
+  b.classList.toggle('fav', favs().includes(a.id));
+  b.oncontextmenu = (e) => { e.preventDefault(); toggleFav(a); };
   b.onclick = () => { act('launch_app', { id: a.id }).then(() => toast(`Abriendo ${a.title}`)).catch(() => {}); };
   return b;
 }
@@ -57,7 +68,9 @@ export function markOpenApp() {
 
 export function renderApps() {
   const q = $('#filter').value.trim().toLowerCase();
-  const matches = store.apps.filter((x) => !q || x.title.toLowerCase().includes(q));
+  const mine = favs();
+  const matches = store.apps.filter((x) => !q || x.title.toLowerCase().includes(q))
+    .sort((a, b) => mine.includes(b.id) - mine.includes(a.id));
   const shown = q || showAll ? matches : matches.slice(0, FIRST);
   $('#apps').replaceChildren(...shown.map(tile));
   const more = $('#appsmore');

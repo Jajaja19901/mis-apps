@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { WebOSTV } from '../src/tv/webos.js';
 import { buildActions } from '../src/tv/actions.js';
-import { bestParse, runEs } from '../src/voice/es.js';
+import { bestParse, expandRoutine, runEs } from '../src/voice/es.js';
 import { bridge } from './native.js';
 
 const KEY = 'tv:settings';
@@ -127,7 +127,9 @@ export const backend = {
   },
 
   async assistant(input) {
-    const texts = [].concat(input).filter(Boolean);
+    let routines = [];
+    try { routines = JSON.parse(localStorage.getItem('rutinas')) || []; } catch { /* lista dañada: se ignora */ }
+    const texts = expandRoutine([].concat(input).filter(Boolean), routines);
     // recién abierta la app la tele puede tardar un momento en conectar: se espera en vez de fallar
     for (let i = 0; i < 25 && tv && tv.status !== 'connected'; i++) await new Promise((r) => setTimeout(r, 200));
     const hit = bestParse(texts, { volume: tv?.state.volume, app: tv?.state.app });
