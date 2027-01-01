@@ -14,10 +14,14 @@ const cases = [
   ['abajo tres veces', 'press_sequence DOWN DOWN DOWN 300'], ['derecha', 'press_sequence RIGHT 300'],
   ['pausa', 'media_control pause'], ['play', 'media_control play'], ['para', 'media_control stop'], ['rebobina', 'media_control rewind'], ['adelanta', 'media_control fastForward'],
   ['siguiente canal', 'channel_step up'], ['canal anterior', 'channel_step down'], ['pon el canal doce', 'press_sequence 1 2 ENTER 300'],
-  ['pon hdmi dos', 'switch_input HDMI_2'], ['busca rock y pop', 'send_text rock y pop true'], ['escribe hola', 'send_text hola false'],
+  ['pon hdmi dos', 'switch_input HDMI_2'], ['busca rock y pop', 'send_text rock y pop true'], ['escribe hola', 'send_text hola false'], ['escribe año nuevo', 'send_text año nuevo false'],
   ['abre youtube y sube el volumen', 'open_app youtube | set_volume 25'],
 ];
 for (const [say, want] of cases) assert.equal(show(say, 20), want, say);
+for (const say of ['busca en YouTube recetas de niños', 'busca recetas de niños en youtube', 'abre YouTube y busca recetas de niños', 'pon recetas de niños en YouTube']) {
+  assert.equal(show(say), 'youtube_search recetas de niños', say);
+}
+assert.equal(parseSpanish('busca canción española', { app: 'youtube.leanback.v4' })[0].args.query, 'canción española');
 assert.equal(show('qué tiempo va a hacer mañana en el pueblo'), '');
 assert.equal((await runEs(parseSpanish('pausa'), new Map())).actions[0].ok, false);
 console.log(`es: ALL PASSED (${cases.length} frases)`);

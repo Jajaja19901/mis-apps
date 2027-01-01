@@ -119,9 +119,35 @@ function segment(t, ctx) {
   return null;
 }
 
+const YT = '(?:you ?tube|yutub|yutube)';
+const YT_SEARCH = [
+  new RegExp(`^(?:abre ${YT} y )?(?:busca|buscame|buscar) en ${YT} (.+)$`),
+  new RegExp(`^(?:abre ${YT} y )?(?:busca|buscame|buscar|pon|ponme) (.+) en ${YT}$`),
+  new RegExp(`^(?:abre |pon )?${YT} y (?:busca|buscame|buscar) (.+)$`),
+];
+const ytStep = (query) => step('youtube_search', { query: query.slice(0, 200) }, `Buscando ${query.slice(0, 40)} en YouTube`);
+
+// Devuelve a lo que se busca o escribe sus tildes y eñes originales.
+function restore(steps, text) {
+  const words = new Map((String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).map((w) => [plain(w), w]));
+  const back = (s) => s.replace(/[a-z0-9]+/g, (w) => words.get(w) || w);
+  for (const s of steps) {
+    const k = ['query', 'text', 'message'].find((x) => typeof s.args[x] === 'string');
+    if (!k) continue;
+    const old = s.args[k];
+    s.args[k] = back(old);
+    s.say = s.say.replace(old.slice(0, 30), s.args[k].slice(0, 30));
+  }
+  return steps;
+}
+
 export function parseSpanish(text, ctx = {}) {
   const t = normalizeEs(text);
   if (!t) return null;
+  for (const re of YT_SEARCH) {
+    const m = t.match(re);
+    if (m) return restore([ytStep(m[1])], text);
+  }
   // "escribe/busca/mensaje ..." se queda con la frase entera, aunque lleve "y"
   const parts = /^(escribe|escribir|teclea|busca|buscame|mensaje|muestra el mensaje|pon el mensaje) /.test(t)
     ? [t] : t.split(/\s*(?:,|;|\by luego\b|\by despues\b|\bluego\b|\bdespues\b|\by\b)\s*/).filter(Boolean);
@@ -131,7 +157,11 @@ export function parseSpanish(text, ctx = {}) {
     if (!s) return null;
     steps.push(...s);
   }
-  return steps.length && steps.length <= 6 ? steps : null;
+  // con YouTube en pantalla, "busca ..." busca dentro de YouTube
+  if (/youtube/.test(ctx.app || '')) {
+    steps.forEach((s, i) => { if (s.action === 'send_text' && s.args.submit) steps[i] = ytStep(s.args.text); });
+  }
+  return steps.length && steps.length <= 6 ? restore(steps, text) : null;
 }
 
 // Ejecuta los pasos y contesta en español. `extra` son acciones propias de la app (temporizador).

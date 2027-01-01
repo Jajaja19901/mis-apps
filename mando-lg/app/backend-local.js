@@ -31,7 +31,20 @@ async function iconSlot(fn) {
 }
 
 let sleepTimer = 0;
+// Abre YouTube directamente en los resultados. Si estaba cerrado, la primera orden solo lo arranca: se repite.
+async function youtubeSearch({ query }) {
+  const launch = () => tv.request('ssap://system.launcher/launch', {
+    id: 'youtube.leanback.v4',
+    params: { contentTarget: `https://www.youtube.com/tv?launch=search&q=${encodeURIComponent(query)}` },
+  });
+  const open = /youtube/.test(tv?.state.app || '');
+  await launch();
+  if (!open) setTimeout(() => launch().catch(() => {}), 7000);
+  return { ok: true };
+}
+
 const extras = {
+  youtube_search: youtubeSearch,
   sleep_timer: async ({ minutes }) => {
     clearTimeout(sleepTimer);
     if (minutes) sleepTimer = setTimeout(() => byName.get('power_off')?.run({}).catch(() => {}), minutes * 60000);
@@ -114,7 +127,7 @@ export const backend = {
   },
 
   async assistant(text) {
-    const steps = parseSpanish(text, { volume: tv?.state.volume });
+    const steps = parseSpanish(text, { volume: tv?.state.volume, app: tv?.state.app });
     if (!steps) { miss(text, 'not-understood'); return { reply: 'No te he entendido.', actions: [], local: true }; }
     const out = await runEs(steps, byName, extras);
     if (out.actions.some((a) => !a.ok)) miss(text, 'failed');
