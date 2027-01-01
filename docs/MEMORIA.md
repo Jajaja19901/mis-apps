@@ -3,6 +3,11 @@
 > Cada sesión de Claude añade ARRIBA una entrada corta al terminar un trabajo.
 > Las sesiones nuevas LEEN este archivo antes de empezar (skill `memoria-sesiones`).
 
+## 2027-01-01 — Mando LG: pantalla "Mis apps" (inicio limpio)
+- Qué se hizo: nueva pantalla de inicio en el mando, estilo Apple TV, con SOLO las apps que Jaime elige (lista 'favoritos' ordenada). Modo editar: marcar con estrella y ordenar con flechas; el resto queda fuera. Es ahora la pantalla base al conectar (antes 'home', que pasa a ser "Más"). Lógica de orden en src/misapps-order.js con test. Todo en el móvil, sin root.
+- Por qué: Jaime quería la tele "menos saturada"; en webOS eso necesita root, así que se le dio el menú limpio en el móvil (su mando).
+- Pendiente / siguiente paso: que lo pruebe en el móvil y elija sus apps; sigue sin probar en tele real.
+
 ## 2027-01-01 — Mando LG con voz en español
 - Qué se hizo: app Android en `mando-lg/` basada en tr33k/smart-lg-remote (MIT): voz en español, pantallas traducidas, temporizador de apagado. APK por GitHub Actions (release `mando-lg-apk`). Rama `mando-lg`.
 - Después: búsqueda en YouTube, manos libres («tele, …»), rutinas, favoritos y llave de firma en la caché de Actions (caduca tras 7 días sin compilar).

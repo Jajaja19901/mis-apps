@@ -9,6 +9,7 @@ import { initApps, loadApps, renderApps, markOpenApp, appIcon, appsNeedLoading }
 import { initVoice, openVoice, talk, autoListen } from './voice.js';
 import { initVolume, renderVolume } from './volume.js';
 import { initRoutines } from './routines.js';
+import { initMisApps, renderMisApps } from './misapps.js';
 import { initSettings, loadInfo, loadInputRow, markInputs, refreshDevices } from './settings.js';
 
 const SUB = {
@@ -69,12 +70,13 @@ function render() {
   for (const e of $$('.js-pwrlabel')) e.textContent = on ? 'Apagar' : 'Encender';
   renderVolume(s);
   renderConnection(s);
-  if (on && appsNeedLoading()) void loadApps(true).then(() => renderNow(store.state));
+  if (on && appsNeedLoading()) void loadApps(true).then(() => { renderNow(store.state); if (current() === 'misapps') renderMisApps(); });
   if (on && !inputsLoaded) { inputsLoaded = true; void loadInputRow(); }
   if (!on) inputsLoaded = false;
   markInputs();
   const key = `${s.status}|${store.apps.length}`;
   if (key !== appsKey) { appsKey = key; renderApps(); } else markOpenApp();
+  if (current() === 'misapps') renderMisApps();
   renderNow(s);
   // while connected, the phone's volume buttons control the TV (Android app only; can be turned off in Edit TV)
   const capture = on && localStorage.getItem('volkeys') !== '0';
@@ -90,17 +92,18 @@ async function refreshInfo() {
 window.addEventListener('error', (e) => toast(`Error: ${e.message}`, true));
 window.addEventListener('unhandledrejection', (e) => toast(`Error: ${e.reason?.message || e.reason}`, true));
 
-initNav(); initRemote(); initTouchpad(); initApps(); initVoice(); initVolume(); initSettings(); initRoutines();
+initNav(); initRemote(); initTouchpad(); initApps(); initVoice(); initVolume(); initSettings(); initRoutines(); initMisApps();
 $('#nowclose').onclick = () => {
   const name = $('#nowname').textContent;
   act('close_app', { id: store.state.app }).then(() => toast(`${name} cerrada`)).catch(() => {});
 };
 onEnter('home', () => { if (store.state.status === 'connected') { void loadApps(true); void loadInputRow(); } }); // otherwise render() loads them once connected
+onEnter('misapps', () => { if (store.state.status === 'connected') void loadApps(true); renderMisApps(); });
 onEnter('voice', openVoice);
 backend.onState((s) => { const was = store.state.status; store.state = s; render(); if (s.status === 'connected' && was !== 'connected') void refreshInfo(); });
 await backend.init();
 // Like lg-remote: every launch starts by searching for TVs; pick one to open its remote.
-if (autoListen() && !backend.needsSetup) { boot('home'); go('voice'); void talk(); } // abrir la app = hablar
-else boot(backend.canScan || backend.needsSetup ? 'devices' : 'home');
+if (autoListen() && !backend.needsSetup) { boot('misapps'); go('voice'); void talk(); } // abrir la app = hablar
+else boot(backend.canScan || backend.needsSetup ? 'devices' : 'misapps');
 void refreshInfo();
 render();

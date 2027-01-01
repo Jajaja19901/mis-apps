@@ -85,7 +85,7 @@ export function refreshDevices() {
     const sub = status === 'connected' ? 'Conectada' : status === 'disconnected' ? 'Sin conexión' : 'Conectando…';
     box.append(row(knownModel(cur.host) || cur.name || 'LG TV', `${cur.host} · ${sub}`, status !== 'connected', () => {
       if (status === 'disconnected') backend.connect({ host: cur.host, name: cur.name, plainPort: cur.plainPort });
-      reset('home');
+      reset('misapps');
     }));
   }
   for (const h of found.filter((x) => x.host !== cur?.host)) {
@@ -102,7 +102,7 @@ function connectTo(host, name) {
   try { backend.connect({ host, name }); } catch (err) { return toast(err.message, true); }
   found = []; $('#setupform').hidden = true;
   $('#tvhost').textContent = backend.getTv()?.host || '';
-  reset('home'); void loadInfo();
+  reset('misapps'); void loadInfo();
 }
 
 async function runScan() {
